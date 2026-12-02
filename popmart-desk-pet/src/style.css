@@ -14,7 +14,7 @@
   --desk: #f0ddd4;
   --desk-edge: #e2c7bb;
   --shadow: rgba(42, 58, 69, 0.14);
-  --pet-size: min(42vw, 220px);
+  --pet-size: 200px;
   --font-display: "Fredoka", "Trebuchet MS", sans-serif;
   --font-body: "Nunito", "Trebuchet MS", sans-serif;
 }
@@ -28,15 +28,15 @@
 html,
 body {
   margin: 0;
-  min-height: 100%;
+  width: 100%;
   height: 100%;
+  overflow: hidden;
+  background: transparent;
 }
 
 body {
   font-family: var(--font-body);
   color: var(--ink);
-  background: var(--sky-mid);
-  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
   touch-action: none;
@@ -46,69 +46,35 @@ body {
   position: relative;
   width: 100%;
   height: 100%;
-  min-height: 100dvh;
   overflow: hidden;
+  background: transparent;
 }
 
-.stage {
+/* ---------- Browser preview (non-Tauri) ---------- */
+body.browser-preview {
+  background: var(--sky-mid);
+}
+
+body.browser-preview .stage {
   position: absolute;
   inset: 0;
   background:
     radial-gradient(ellipse 90% 55% at 50% 18%, rgba(126, 217, 195, 0.35), transparent 60%),
     radial-gradient(ellipse 70% 45% at 80% 70%, rgba(255, 139, 122, 0.22), transparent 55%),
-    radial-gradient(ellipse 55% 40% at 15% 75%, rgba(255, 212, 204, 0.4), transparent 50%),
     linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 48%, var(--sky-bottom) 100%);
 }
 
-.stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.45) 0 1.5px, transparent 2px),
-    radial-gradient(circle at 70% 22%, rgba(255, 255, 255, 0.35) 0 1px, transparent 2px),
-    radial-gradient(circle at 40% 55%, rgba(255, 255, 255, 0.28) 0 1.2px, transparent 2px),
-    radial-gradient(circle at 85% 45%, rgba(255, 255, 255, 0.32) 0 1px, transparent 2px);
-  background-size: 140px 140px, 180px 180px, 120px 120px, 200px 200px;
-  opacity: 0.7;
-  pointer-events: none;
-  animation: drift-sparkle 18s linear infinite;
-}
-
-@keyframes drift-sparkle {
-  from {
-    transform: translateY(0);
-  }
-  to {
-    transform: translateY(-40px);
-  }
-}
-
-.desk {
+body.browser-preview .desk {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   height: max(18vh, 120px);
-  background:
-    linear-gradient(180deg, rgba(255, 248, 242, 0.35), transparent 28%),
-    linear-gradient(180deg, var(--desk) 0%, var(--desk-edge) 100%);
+  background: linear-gradient(180deg, var(--desk) 0%, var(--desk-edge) 100%);
   border-top: 2px solid rgba(255, 255, 255, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-.desk::after {
-  content: "";
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 18%;
-  height: 2px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-}
-
-.brand {
+body.browser-preview .brand {
   position: absolute;
   top: max(4vh, 20px);
   left: 0;
@@ -116,39 +82,77 @@ body {
   text-align: center;
   pointer-events: none;
   z-index: 2;
-  animation: brand-in 700ms ease-out both;
 }
 
-@keyframes brand-in {
-  from {
-    opacity: 0;
-    transform: translateY(-12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.brand h1 {
+body.browser-preview .brand h1 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: clamp(2.4rem, 8vw, 4.2rem);
   letter-spacing: 0.02em;
-  color: var(--ink);
   line-height: 1;
 }
 
-.brand h1 span {
+body.browser-preview .brand h1 span {
   color: var(--mint-deep);
 }
 
-.brand p {
+body.browser-preview .brand p {
   margin: 0.55rem 0 0;
   font-size: clamp(0.95rem, 2.6vw, 1.1rem);
   color: var(--ink-muted);
   font-weight: 500;
+}
+
+body.browser-preview .pet {
+  --pet-size: min(42vw, 220px);
+  position: absolute;
+  width: var(--pet-size);
+  height: calc(var(--pet-size) * 1.15);
+}
+
+body.browser-preview .sound-toggle {
+  display: inline-flex;
+}
+
+/* ---------- Desktop pet (Tauri) ---------- */
+body.desktop-pet .stage,
+body.desktop-pet .desk,
+body.desktop-pet .brand {
+  display: none;
+}
+
+body.desktop-pet .pet-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+
+body.desktop-pet .pet {
+  position: relative;
+  left: auto !important;
+  bottom: auto !important;
+  width: var(--pet-size);
+  height: calc(var(--pet-size) * 1.15);
+  cursor: grab;
+}
+
+body.desktop-pet .sound-toggle {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+body.desktop-pet:hover .sound-toggle,
+body.desktop-pet .sound-toggle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .pet-layer {
@@ -158,12 +162,8 @@ body {
 }
 
 .pet {
-  position: absolute;
-  width: var(--pet-size);
-  height: calc(var(--pet-size) * 1.15);
-  cursor: grab;
   transform-origin: 50% 85%;
-  will-change: left, bottom, transform;
+  will-change: transform;
   touch-action: none;
 }
 
@@ -206,7 +206,6 @@ body {
   filter: drop-shadow(0 8px 10px rgba(42, 58, 69, 0.08));
 }
 
-/* Idle sway */
 .pet.is-idle .pet-visual {
   animation: idle-sway 2.8s ease-in-out infinite;
 }
@@ -221,7 +220,6 @@ body {
   }
 }
 
-/* Blink */
 .pet .eye-lid {
   transform-origin: center;
   transform-box: fill-box;
@@ -243,7 +241,6 @@ body {
   }
 }
 
-/* Happy bounce */
 .pet.is-happy .pet-visual {
   animation: happy-bounce 520ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -263,7 +260,6 @@ body {
   }
 }
 
-/* Sit squash */
 .pet.is-sitting .pet-visual {
   animation: sit-down 380ms ease-out forwards;
 }
@@ -274,11 +270,6 @@ body {
   }
 }
 
-.pet.is-sitting .cheek {
-  opacity: 1;
-}
-
-/* Hop / walk */
 .pet.is-hopping .pet-visual {
   animation: hop 420ms ease-in-out;
 }
@@ -374,11 +365,6 @@ body {
   opacity: 0.55;
 }
 
-.pet .cheek {
-  opacity: 0.85;
-  transition: opacity 200ms ease;
-}
-
 .sound-toggle {
   position: absolute;
   right: max(16px, 3vw);
@@ -395,7 +381,6 @@ body {
   border-radius: 12px;
   cursor: pointer;
   backdrop-filter: blur(6px);
-  transition: background 160ms ease, color 160ms ease;
 }
 
 .sound-toggle:hover,
@@ -409,18 +394,7 @@ body {
   color: var(--mint-deep);
 }
 
-@media (max-width: 520px) {
-  :root {
-    --pet-size: min(58vw, 190px);
-  }
-
-  .brand h1 {
-    font-size: clamp(2.1rem, 11vw, 3rem);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .stage::before,
   .pet.is-idle .pet-visual,
   .pet.is-walking .pet-visual {
     animation: none;

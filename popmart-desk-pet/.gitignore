@@ -12,6 +12,14 @@ dist
 dist-ssr
 *.local
 
+# Tauri
+src-tauri/target
+src-tauri/gen/schemas
+src-tauri/WixTools
+*.exe
+*.msi
+*.nsis.zip
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

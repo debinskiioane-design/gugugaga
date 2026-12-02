@@ -1,9 +1,13 @@
 import "./style.css";
 
 const PET_NAME = "Nubble";
+const isTauri = Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
+
 const FLOOR_OFFSET = () => Math.max(window.innerHeight * 0.12, 72);
 const PET_WIDTH = () => Math.min(window.innerWidth * 0.42, 220);
 const PET_HEIGHT = () => PET_WIDTH() * 1.15;
+
+document.body.classList.add(isTauri ? "desktop-pet" : "browser-preview");
 
 const app = document.querySelector("#app");
 
@@ -13,7 +17,7 @@ app.innerHTML = `
   </div>
   <header class="brand">
     <h1>Nu<span>bble</span></h1>
-    <p>Tap for joy · drag to move · watch the hop</p>
+    <p>Windows desk pet · tap · drag · hop</p>
   </header>
   <div class="pet-layer">
     <div
@@ -45,21 +49,13 @@ app.innerHTML = `
               <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
             </linearGradient>
           </defs>
-
-          <!-- Ears -->
           <ellipse cx="62" cy="58" rx="24" ry="32" fill="url(#earFill)" stroke="#f0d8cf" stroke-width="2"/>
           <ellipse cx="138" cy="58" rx="24" ry="32" fill="url(#earFill)" stroke="#f0d8cf" stroke-width="2"/>
           <ellipse cx="62" cy="62" rx="11" ry="16" fill="#ffb3a8" opacity="0.75"/>
           <ellipse cx="138" cy="62" rx="11" ry="16" fill="#ffb3a8" opacity="0.75"/>
-
-          <!-- Body -->
           <ellipse cx="100" cy="128" rx="72" ry="78" fill="url(#bodyFill)" stroke="#efd9cf" stroke-width="2.5"/>
           <ellipse cx="100" cy="128" rx="72" ry="78" fill="url(#mintPatch)" opacity="0.55"/>
-
-          <!-- Belly -->
           <ellipse cx="100" cy="148" rx="38" ry="34" fill="#ffffff" opacity="0.72"/>
-
-          <!-- Eyes -->
           <g class="eyes">
             <ellipse cx="74" cy="118" rx="11" ry="13" fill="#2a3a45"/>
             <ellipse cx="126" cy="118" rx="11" ry="13" fill="#2a3a45"/>
@@ -70,24 +66,14 @@ app.innerHTML = `
             <rect class="eye-lid" x="62" y="105" width="24" height="26" rx="12" fill="#fff8f2"/>
             <rect class="eye-lid" x="114" y="105" width="24" height="26" rx="12" fill="#fff8f2"/>
           </g>
-
-          <!-- Blush -->
           <ellipse class="cheek" cx="54" cy="138" rx="12" ry="7" fill="#ff8b7a" opacity="0.45"/>
           <ellipse class="cheek" cx="146" cy="138" rx="12" ry="7" fill="#ff8b7a" opacity="0.45"/>
-
-          <!-- Mouth -->
           <path d="M90 142 Q100 152 110 142" fill="none" stroke="#2a3a45" stroke-width="3" stroke-linecap="round"/>
-
-          <!-- Soft nose -->
           <ellipse cx="100" cy="132" rx="5" ry="3.5" fill="#ff8b7a" opacity="0.85"/>
-
-          <!-- Feet -->
           <ellipse cx="74" cy="196" rx="18" ry="12" fill="#fff8f2" stroke="#efd9cf" stroke-width="2"/>
           <ellipse cx="126" cy="196" rx="18" ry="12" fill="#fff8f2" stroke="#efd9cf" stroke-width="2"/>
           <ellipse cx="74" cy="198" rx="10" ry="5" fill="#ffd4cc" opacity="0.7"/>
           <ellipse cx="126" cy="198" rx="10" ry="5" fill="#ffd4cc" opacity="0.7"/>
-
-          <!-- Gloss highlight -->
           <ellipse class="gloss" cx="78" cy="96" rx="22" ry="14" fill="url(#glossGrad)" transform="rotate(-18 78 96)"/>
           <ellipse class="gloss" cx="118" cy="88" rx="10" ry="6" fill="#ffffff" opacity="0.35"/>
         </svg>
@@ -110,13 +96,21 @@ const state = {
   facing: 1,
   mode: "idle",
   dragging: false,
-  dragOffsetX: 0,
-  dragOffsetY: 0,
   soundOn: false,
   timers: [],
+  tapStart: null,
+  moved: false,
 };
 
 let audioCtx = null;
+let tauriWindow = null;
+
+async function initTauri() {
+  if (!isTauri) return null;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  tauriWindow = getCurrentWindow();
+  return tauriWindow;
+}
 
 function ensureAudio() {
   if (!audioCtx) {
@@ -171,27 +165,19 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-function placePet(x, y, animate = false) {
-  const maxX = window.innerWidth - PET_WIDTH();
-  const maxY = window.innerHeight - PET_HEIGHT() - 8;
-  state.x = clamp(x, 0, maxX);
-  state.y = clamp(y, 0, maxY);
-
-  if (animate) {
-    pet.style.transition = "left 420ms cubic-bezier(0.34, 1.2, 0.64, 1), bottom 420ms cubic-bezier(0.34, 1.2, 0.64, 1)";
-  } else {
-    pet.style.transition = "none";
-  }
-
-  pet.style.left = `${state.x}px`;
-  pet.style.bottom = `${state.y}px`;
-  pet.style.transform = `scaleX(${state.facing})`;
-}
-
 function setMode(mode) {
-  pet.classList.remove("is-idle", "is-happy", "is-sitting", "is-hopping", "is-walking", "is-blinking", "is-dragging");
+  pet.classList.remove(
+    "is-idle",
+    "is-happy",
+    "is-sitting",
+    "is-hopping",
+    "is-walking",
+    "is-blinking",
+    "is-dragging",
+  );
   state.mode = mode;
   if (mode) pet.classList.add(`is-${mode}`);
+  pet.style.transform = `scaleX(${state.facing})`;
 }
 
 function clearTimers() {
@@ -243,7 +229,64 @@ function blink() {
   after(180, () => pet.classList.remove("is-blinking"));
 }
 
+/* ---------- Browser in-page placement ---------- */
+function placePet(x, y, animate = false) {
+  if (isTauri) return;
+  const maxX = window.innerWidth - PET_WIDTH();
+  const maxY = window.innerHeight - PET_HEIGHT() - 8;
+  state.x = clamp(x, 0, maxX);
+  state.y = clamp(y, 0, maxY);
+  pet.style.transition = animate
+    ? "left 420ms cubic-bezier(0.34, 1.2, 0.64, 1), bottom 420ms cubic-bezier(0.34, 1.2, 0.64, 1)"
+    : "none";
+  pet.style.left = `${state.x}px`;
+  pet.style.bottom = `${state.y}px`;
+  pet.style.transform = `scaleX(${state.facing})`;
+}
+
+async function moveDesktopWindowBy(dx, dy) {
+  if (!tauriWindow) return;
+  const { LogicalPosition } = await import("@tauri-apps/api/dpi");
+  const pos = await tauriWindow.outerPosition();
+  const factor = await tauriWindow.scaleFactor();
+  const logical = pos.toLogical(factor);
+  const monitor = await tauriWindow.currentMonitor();
+  const size = await tauriWindow.outerSize();
+  const winLogical = size.toLogical(factor);
+
+  let nextX = logical.x + dx;
+  let nextY = logical.y + dy;
+
+  if (monitor) {
+    const area = monitor.workArea.toLogical(monitor.scaleFactor);
+    const minX = area.position.x;
+    const minY = area.position.y;
+    const maxX = area.position.x + area.size.width - winLogical.width;
+    const maxY = area.position.y + area.size.height - winLogical.height;
+    nextX = clamp(nextX, minX, maxX);
+    nextY = clamp(nextY, minY, maxY);
+  }
+
+  await tauriWindow.setPosition(new LogicalPosition(nextX, nextY));
+}
+
+async function hopDesktop(dx) {
+  if (state.dragging) return;
+  clearTimers();
+  state.facing = dx >= 0 ? 1 : -1;
+  setMode("hopping");
+  playChirp("hop");
+  await moveDesktopWindowBy(dx, 0);
+  after(450, () => {
+    if (!state.dragging) setMode("idle");
+  });
+}
+
 function hopToward(targetX) {
+  if (isTauri) {
+    hopDesktop(targetX);
+    return;
+  }
   if (state.dragging) return;
   clearTimers();
   const delta = targetX - state.x;
@@ -256,14 +299,30 @@ function hopToward(targetX) {
   });
 }
 
-function wander() {
+async function wander() {
   if (state.dragging || document.hidden) return;
+
+  if (isTauri) {
+    const delta = Math.random() * 160 - 80;
+    const shouldHop = Math.random() > 0.4;
+    state.facing = delta >= 0 ? 1 : -1;
+    if (shouldHop) {
+      await hopDesktop(delta);
+    } else {
+      clearTimers();
+      setMode("walking");
+      await moveDesktopWindowBy(delta, 0);
+      after(500, () => {
+        if (!state.dragging) setMode("idle");
+      });
+    }
+    return;
+  }
+
   const floor = FLOOR_OFFSET();
   const maxX = window.innerWidth - PET_WIDTH();
   const nextX = clamp(state.x + (Math.random() * 160 - 80), 16, Math.max(16, maxX - 16));
-  const shouldHop = Math.random() > 0.45;
-
-  if (shouldHop) {
+  if (Math.random() > 0.45) {
     hopToward(nextX);
   } else {
     clearTimers();
@@ -277,29 +336,41 @@ function wander() {
 }
 
 function centerPet() {
-  const x = (window.innerWidth - PET_WIDTH()) / 2;
-  const y = FLOOR_OFFSET();
-  placePet(x, y, false);
+  if (isTauri) return;
+  placePet((window.innerWidth - PET_WIDTH()) / 2, FLOOR_OFFSET(), false);
 }
 
-function pointerDown(event) {
+async function pointerDown(event) {
   event.preventDefault();
   const point = event.touches ? event.touches[0] : event;
   state.dragging = true;
+  state.moved = false;
   clearTimers();
   setMode("dragging");
   pet.classList.add("is-dragging");
-
-  const rect = pet.getBoundingClientRect();
-  state.dragOffsetX = point.clientX - rect.left;
-  state.dragOffsetY = point.clientY - rect.top;
   state.tapStart = { x: point.clientX, y: point.clientY, t: Date.now() };
+
+  if (isTauri && tauriWindow && event.button !== 2) {
+    try {
+      await tauriWindow.startDragging();
+      state.moved = true;
+    } catch {
+      // fall through — tap handling still works on pointerup
+    }
+  } else if (!isTauri) {
+    const rect = pet.getBoundingClientRect();
+    state.dragOffsetX = point.clientX - rect.left;
+    state.dragOffsetY = point.clientY - rect.top;
+  }
 }
 
 function pointerMove(event) {
-  if (!state.dragging) return;
+  if (!state.dragging || isTauri) return;
   event.preventDefault();
   const point = event.touches ? event.touches[0] : event;
+  const dx = Math.abs(point.clientX - state.tapStart.x);
+  const dy = Math.abs(point.clientY - state.tapStart.y);
+  if (dx > 4 || dy > 4) state.moved = true;
   const x = point.clientX - state.dragOffsetX;
   const bottom = window.innerHeight - (point.clientY - state.dragOffsetY) - PET_HEIGHT();
   placePet(x, bottom, false);
@@ -314,17 +385,14 @@ function pointerUp(event) {
   const dx = Math.abs(point.clientX - state.tapStart.x);
   const dy = Math.abs(point.clientY - state.tapStart.y);
   const dt = Date.now() - state.tapStart.t;
-  const wasTap = dx < 8 && dy < 8 && dt < 320;
+  const wasTap = !state.moved && dx < 8 && dy < 8 && dt < 400;
 
-  // Soft-snap toward floor when dropped near desk
-  if (state.y < FLOOR_OFFSET() + 40) {
+  if (!isTauri && state.y < FLOOR_OFFSET() + 40) {
     placePet(state.x, FLOOR_OFFSET(), true);
   }
 
   if (wasTap) {
-    const cycle = Math.floor(Math.random() * 3);
-    if (cycle === 0) reactHappy();
-    else if (cycle === 1) reactSit();
+    if (Math.random() < 0.35) reactSit();
     else reactHappy();
   } else {
     setMode("idle");
@@ -345,13 +413,14 @@ pet.addEventListener("keydown", (event) => {
   } else if (event.key === "s" || event.key === "S") {
     reactSit();
   } else if (event.key === "ArrowLeft") {
-    hopToward(state.x - 70);
+    hopToward(isTauri ? -70 : state.x - 70);
   } else if (event.key === "ArrowRight") {
-    hopToward(state.x + 70);
+    hopToward(isTauri ? 70 : state.x + 70);
   }
 });
 
-soundToggle.addEventListener("click", () => {
+soundToggle.addEventListener("click", (event) => {
+  event.stopPropagation();
   state.soundOn = !state.soundOn;
   soundToggle.setAttribute("aria-pressed", String(state.soundOn));
   soundToggle.textContent = state.soundOn ? "Sound on" : "Sound off";
@@ -362,24 +431,27 @@ soundToggle.addEventListener("click", () => {
 });
 
 window.addEventListener("resize", () => {
-  placePet(state.x, state.y, false);
+  if (!isTauri) placePet(state.x, state.y, false);
 });
 
-centerPet();
-setMode("idle");
+async function boot() {
+  await initTauri();
+  centerPet();
+  setMode("idle");
 
-// Autonomous life loop
-setInterval(() => {
-  if (document.hidden || state.dragging) return;
-  if (Math.random() < 0.35) blink();
-}, 2800);
+  setInterval(() => {
+    if (document.hidden || state.dragging) return;
+    if (Math.random() < 0.35) blink();
+  }, 2800);
 
-setInterval(() => {
-  if (document.hidden || state.dragging) return;
-  if (state.mode === "idle" && Math.random() < 0.55) wander();
-}, 5200);
+  setInterval(() => {
+    if (document.hidden || state.dragging) return;
+    if (state.mode === "idle" && Math.random() < 0.55) wander();
+  }, 5200);
 
-// First hello bounce after a short beat
-after(900, () => {
-  if (!state.dragging) reactHappy();
-});
+  after(900, () => {
+    if (!state.dragging) reactHappy();
+  });
+}
+
+boot();
